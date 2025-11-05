@@ -21,23 +21,45 @@ class ImageUploadController extends Controller
         $image = $request->file('image');
         $filename = time() . '_' . $image->getClientOriginalName();
 
+        // Folder path inside GitHub repo
+        $folderPath = 'images/'; // You can change this to any folder name
+        $filePath = $folderPath . $filename;
+
         // Read file content and encode to base64
         $content = base64_encode(file_get_contents($image->getRealPath()));
 
-        $url = "https://api.github.com/repos/" . env('GITHUB_USERNAME') . "/" . env('GITHUB_REPO') . "/contents/" . $filename;
+        // GitHub API URL
+        $url = "https://api.github.com/repos/" 
+            . env('GITHUB_USERNAME') . "/" 
+            . env('GITHUB_REPO') . "/contents/" 
+            . $filePath;
 
+        // Send PUT request to GitHub
         $response = Http::withToken(env('GITHUB_TOKEN'))->put($url, [
-            'message' => 'Upload image ' . $filename,
+            'message' => 'Upload image ' . $filename . ' to images folder',
             'content' => $content,
             'branch' => env('GITHUB_BRANCH', 'main'),
         ]);
 
         if ($response->successful()) {
             $data = $response->json();
-            $githubUrl = $data['content']['html_url'] ?? null;
-            return back()->with('success', 'Image uploaded successfully!')->with('githubUrl', $githubUrl);
+            $uploadedFilePath = $data['content']['path'] ?? $filePath;
+
+            // Build jsDelivr CDN URL
+            $cdnUrl = "https://cdn.jsdelivr.net/gh/" 
+                . env('GITHUB_USERNAME') . "/"
+                . env('GITHUB_REPO') . "@"
+                . env('GITHUB_BRANCH', 'main') . "/"
+                . $uploadedFilePath;
+
+            return back()
+                ->with('success', 'Image uploaded successfully!')
+                ->with('githubUrl', $cdnUrl);
         } else {
-            return back()->withErrors(['upload' => 'Failed to upload to GitHub: ' . $response->body()]);
+            return back()->withErrors([
+                'upload' => 'Failed to upload to GitHub: ' . $response->body()
+            ]);
         }
     }
+
 }
